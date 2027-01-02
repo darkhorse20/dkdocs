@@ -122,6 +122,7 @@ Positions, inventory, risk and P&L, tied to the CUSIP and to the trader who owns
 Traders, sales traders and clients, plus:
 
 - which states, sectors and durations each account cares about
+- which funds each client runs, and what each fund is allowed to buy
 - who showed what to whom, who bid and who passed
 
 This is where sales traders come in. Their knowledge is mostly relationships, which suits a graph.
@@ -137,6 +138,9 @@ This is where sales traders come in. Their knowledge is mostly relationships, wh
 | Trader | OWNS | Position |
 | Position | IN | CUSIP |
 | Sales trader | COVERS | Client |
+| Client | MANAGES | Fund |
+| Fund | HAS | Mandate |
+| Fund | HOLDS | CUSIP |
 | Client | INTERESTED_IN | State, Sector, Duration band |
 | Client | BID_ON / PASSED_ON | CUSIP |
 | Episode | ABOUT | Any entity |
@@ -187,12 +191,69 @@ Suggestions to accept or reject before building:
 - **Clear chats and client data with compliance first.** Extraction from Bloomberg chats, and who can see client activity, both need sign-off and access controls.
 - **Check data licences.** Benchmark curves and CUSIP data usually come with terms on storage and redistribution.
 
+## First use case: what is this client looking for?
+
+The desk thinks from the client's side, so the first question to answer is:
+
+> "What would this client be interested in right now?"
+
+That makes the **client node the hub** of the first version.
+
+```mermaid
+flowchart LR
+  F[Fund] --> C((Client))
+  MA[Mandate] --> F
+  H[Holdings] --> F
+  A[Activity with us<br/>bought, sold, passed] --> C
+  E([Episodes from<br/>sales conversations]) -.-> C
+  C --> MT{Match}
+  INV[Our inventory] --> MT
+  CAL[New-issue calendar] --> MT
+  MT --> R[Ranked bonds,<br/>each with a reason]
+```
+
+### What hangs off the client
+
+| Piece | What it tells you | Where it comes from |
+|---|---|---|
+| Funds and mandates | A high-yield muni fund and a New York fund at the same client want different bonds | Client records, fund documents |
+| Holdings | What each fund already owns | Public fund filings |
+| Activity with us | What they bought, sold or passed on, and why | Our trade and inquiry records |
+| Preferences | The states, sectors, maturities and credit quality they lean toward | Derived from holdings and activity |
+| Episodes | What they said lately, such as "looking for California hospital paper, 20 years out" | Sales chats and calls |
+
+Two limits on the data:
+
+- **MSRB trade data doesn't name the customer.** Use it for prices and market activity, not to work out what a client traded.
+- **Public holdings are delayed.** Treat them as background. Recent conversations and activity say more about today.
+
+### How the answer is built
+
+1. Load the client's funds, mandates, holdings and recent activity.
+2. Add recent episodes, newest first.
+3. Match that profile against inventory and the new-issue calendar.
+4. Return a short list with the reason for each bond.
+
+An example answer: *"Five bonds we hold fit what they've been asking for, plus the Texas deal pricing Tuesday. They are light on New York and want longer duration."*
+
+### The same graph, asked the other way
+
+"Who should I call about this bond?" uses the same nodes, starting from the bond: who bought that state, sector and maturity, who passed and why, and who has been asking. Once the client version works, this one needs little extra.
+
 ## First version
 
-Start with one question the desk asks often, such as the one above, and build only what answers it: Issuer, Issue, CUSIP, State, Sector, Client, Sales trader, Trade and Episode. Add positions, risk and the calendar next.
+Build in this order:
+
+1. **Client, Fund and Mandate**, with State, Sector and Duration band for preferences.
+2. **Episodes** from sales conversations. They matter most early on.
+3. **Issuer, Issue and CUSIP**, then activity with us and holdings.
+4. **Matching** against inventory and the new-issue calendar.
+
+Add risk, P&L and yield curves later.
 
 ## Open questions
 
-- Which question should the first version answer?
-- Which source systems hold positions, risk and client interest today?
+- Which client should be the pilot?
+- Where are client mandates and inquiries recorded today?
+- Which source systems hold inventory and the new-issue calendar?
 - Who on the desk confirms staged insights?
